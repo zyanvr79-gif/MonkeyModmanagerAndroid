@@ -6,9 +6,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,7 +35,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         text("MONKE MOD MANAGER", 26, 0xFFFFFFFF.toInt(), true)
-        text("Android companion • Quest-friendly download browser", 14, 0xFFB8C0D9.toInt())
+        text("Android companion - Quest-friendly download browser", 14, 0xFFB8C0D9.toInt())
         space(18)
         text("GitHub repository", 16, 0xFFFFFFFF.toInt(), true)
         repoInput = EditText(this).apply {
@@ -43,13 +46,24 @@ class MainActivity : Activity() {
             setHintTextColor(0xFF9AA3B8.toInt())
         }
         content.addView(repoInput, match())
-        val load = Button(this).apply { text = "LOAD RELEASES"; setOnClickListener { loadReleases() } }
+        val load = Button(this).apply {
+            text = "LOAD RELEASES"
+            setOnClickListener { loadReleases() }
+        }
         content.addView(load, match())
-        status = TextView(this).apply { setTextColor(0xFFFFD479.toInt()); textSize = 14f }
+        status = TextView(this).apply {
+            setTextColor(0xFFFFD479.toInt())
+            textSize = 14f
+        }
         content.addView(status, match())
         space(14)
         text("Important compatibility note", 18, 0xFFFFD479.toInt(), true)
-        text("The ZIP you supplied is the 2021 Windows Forms manager. Its bundled catalog contains PC/Steam mods, not Quest Android mods. This Android rebuild therefore does not install those PC mods into Quest. Use repositories that explicitly publish Quest/Android-compatible releases. Downloads are saved to your device's Downloads folder.", 14, 0xFFE2E5EF.toInt())
+        text(
+            "The supplied 2021 Windows Forms manager is for PC/Steam mods, not Quest Android mods. " +
+                "Use repositories that explicitly publish Quest/Android-compatible releases.",
+            14,
+            0xFFE2E5EF.toInt()
+        )
         space(18)
         text("Releases", 20, 0xFFFFFFFF.toInt(), true)
     }
@@ -60,22 +74,32 @@ class MainActivity : Activity() {
             status.text = "Enter a repository as owner/name."
             return
         }
-        status.text = "Loading releases…"
+
+        status.text = "Loading releases..."
         worker.execute {
             try {
-                val conn = (URL("https://api.github.com/repos/$repo/releases?per_page=20").openConnection() as HttpURLConnection)
+                val conn = URL("https://api.github.com/repos/$repo/releases?per_page=20")
+                    .openConnection() as HttpURLConnection
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
                 conn.setRequestProperty("User-Agent", "MonkeModManager-Android")
                 conn.connectTimeout = 15000
                 conn.readTimeout = 20000
                 val code = conn.responseCode
-                if (code !in 200..299) throw Exception("GitHub returned HTTP $code. Check the repository name or rate limit.")
+                if (code !in 200..299) {
+                    throw Exception("GitHub returned HTTP $code. Check the repository name or rate limit.")
+                }
+
                 val json = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
                 runOnUiThread {
-                    // Keep the header and repo controls; remove previous release cards.
-                    while (content.childCount > 12) content.removeViewAt(content.childCount - 1)
-                    if (json.length() == 0) status.text = "No published releases found."
-                    else status.text = "Found ${json.length()} release(s). Tap an asset to download it."
+                    while (content.childCount > 12) {
+                        content.removeViewAt(content.childCount - 1)
+                    }
+                    if (json.length() == 0) {
+                        status.text = "No published releases found."
+                    } else {
+                        status.text = "Found ${json.length()} release(s). Tap an asset to download it."
+                    }
+
                     for (i in 0 until json.length()) {
                         val release = json.getJSONObject(i)
                         val name = release.optString("name").ifBlank { release.optString("tag_name") }
@@ -85,34 +109,40 @@ class MainActivity : Activity() {
                             setPadding(18, 14, 18, 14)
                             setBackgroundColor(0xFF272C3A.toInt())
                         }
-                        val title = TextView(this).apply {
+                        card.addView(TextView(this).apply {
                             text = name
                             textSize = 17f
                             setTextColor(0xFFFFFFFF.toInt())
-                        }
-                        card.addView(title, match())
-                        val tag = TextView(this).apply {
-                            text = release.optString("tag_name") + if (release.optBoolean("prerelease")) " • prerelease" else ""
+                        }, match())
+                        card.addView(TextView(this).apply {
+                            text = release.optString("tag_name") +
+                                if (release.optBoolean("prerelease")) " - prerelease" else ""
                             textSize = 12f
                             setTextColor(0xFFB8C0D9.toInt())
-                        }
-                        card.addView(tag, match())
+                        }, match())
+
                         if (assets.length() == 0) {
-                            val none = TextView(this).apply { text = "No downloadable assets"; setTextColor(0xFFE2E5EF.toInt()) }
-                            card.addView(none, match())
+                            card.addView(TextView(this).apply {
+                                text = "No downloadable assets"
+                                setTextColor(0xFFE2E5EF.toInt())
+                            }, match())
                         }
+
                         for (j in 0 until assets.length()) {
                             val asset = assets.getJSONObject(j)
                             val assetName = asset.optString("name")
                             val url = asset.optString("browser_download_url")
-                            val button = Button(this).apply {
+                            card.addView(Button(this).apply {
                                 text = "DOWNLOAD  $assetName"
                                 isEnabled = url.startsWith("https://")
                                 setOnClickListener { enqueueDownload(url, assetName) }
-                            }
-                            card.addView(button, match())
+                            }, match())
                         }
-                        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+                        val lp = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
                         lp.topMargin = 12
                         content.addView(card, lp)
                     }
@@ -142,13 +172,31 @@ class MainActivity : Activity() {
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) {
         val v = TextView(this).apply {
-            text = value; textSize = size.toFloat(); setTextColor(color)
-            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+            if (bold) {
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
         }
         content.addView(v, match())
     }
-    private fun space(height: Int) { content.addView(android.view.View(this), LinearLayout.LayoutParams(1, height)) }
-    private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
-    override fun onDestroy() { super.onDestroy(); worker.shutdown() }
+    private fun space(height: Int) {
+        content.addView(
+            android.view.View(this),
+            LinearLayout.LayoutParams(1, height)
+        )
+    }
+
+    private fun match() =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+    override fun onDestroy() {
+        super.onDestroy()
+        worker.shutdown()
+    }
 }
